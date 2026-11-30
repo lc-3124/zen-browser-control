@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * zserver — resident WebDriver BiDi bridge to a running Zen/Firefox.
+ * zserver — resident WebDriver BiDi bridge to a running Firefox-family browser.
  *
- * Firefox/Zen expose a local WebSocket at ws://127.0.0.1:<port>/session when
- * started with --remote-debugging-port. We keep one session open and multiplex
- * requests over it so separate shell calls share the same live browser.
+ * Firefox, Zen, Floorp, LibreWolf, Waterfox, Mullvad and friends all expose a
+ * local WebSocket at ws://127.0.0.1:<port>/session when started with
+ * --remote-debugging-port. We keep one session open and multiplex requests over
+ * it so separate shell calls share the same live browser.
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -15,7 +16,13 @@ const HOME = os.homedir();
 const BASE = path.join(HOME, '.local/share/dsh-browser');
 const SHOTS = path.join(BASE, 'shots');
 const PORT = Number(process.env.ZBR_PORT || 9334);
-const REMOTE_PORT = Number(process.env.ZEN_REMOTE_PORT || 9222);
+// Any Firefox-family browser; pick the port per browser when running several.
+const REMOTE_PORT = Number(
+  process.env.BROWSER_REMOTE_PORT
+  || process.env.FIREFOX_REMOTE_PORT
+  || process.env.ZEN_REMOTE_PORT
+  || 9222,
+);
 const HOST = '127.0.0.1';
 const WS_URL = `ws://127.0.0.1:${REMOTE_PORT}/session`;
 
@@ -33,6 +40,7 @@ let inflight = 0;
 let lastAction = null;
 let lastActionMs = 0;
 let activeTabId = null;
+let browserInfo = null; // { name, version } reported by session.new
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -57,7 +65,7 @@ async function connect() {
     await new Promise((resolve, reject) => {
       const t = setTimeout(() => reject(new Error(`timeout connecting to ${WS_URL}`)), 8000);
       sock.onopen = () => { clearTimeout(t); resolve(); };
-      sock.onerror = () => { clearTimeout(t); reject(new Error(`cannot connect to ${WS_URL} — is Zen running with --remote-debugging-port ${REMOTE_PORT}?`)); };
+      sock.onerror = () => { clearTimeout(t); reject(new Error(`cannot connect to ${WS_URL} — is the browser running with --remote-debugging-port ${REMOTE_PORT}? (Firefox 129+, Zen, Floorp, LibreWolf, Waterfox...)`)); };
     });
     sock.onmessage = (ev) => {
       let msg;
@@ -77,7 +85,12 @@ async function connect() {
     // Start a session (top-level browsing contexts become visible here).
     for (let attempt = 0; ; attempt++) {
       try {
-        await send('session.new', { capabilities: {} });
+        const sess = await send('session.new', { capabilities: {} });
+        const caps = (sess && sess.capabilities) || {};
+        browserInfo = {
+          name: caps.browserName || null,
+          version: caps.browserVersion || null,
+        };
         break;
       } catch (e) {
         lastError = e.message;
@@ -90,7 +103,7 @@ async function connect() {
           continue;
         }
         throw new Error(
-          'a stale WebDriver session is stuck in the browser; restart Zen to clear it ' +
+          'a stale WebDriver session is stuck in the browser; restart the browser to clear it ' +
           `(${e.message})`
         );
       }
@@ -401,6 +414,7 @@ const actions = {
     try { list = await tabs(); } catch (e) { err = e.message; }
     return {
       running: !!ws && ws.readyState === 1,
+      browser: browserInfo,
       remotePort: REMOTE_PORT,
       error: err || lastError,
       uptimeSec: Math.round((Date.now() - STARTED_AT) / 1000),
@@ -420,6 +434,7 @@ const actions = {
     try { list = await tabs(); } catch (e) { err = e.message; }
     return {
       running: !!ws && ws.readyState === 1,
+      browser: browserInfo,
       pid: process.pid,
       remotePort: REMOTE_PORT,
       uptimeSec: Math.round((Date.now() - STARTED_AT) / 1000),
@@ -671,7 +686,7 @@ const actions = {
     });
     // BiDi always returns PNG; keep the filename honest so image viewers and
     // tooling don't guess the wrong decoder from a .jpg extension.
-    let file = out ? path.resolve(out) : path.join(SHOTS, `zen-${Date.now()}.png`);
+    let file = out ? path.resolve(out) : path.join(SHOTS, `shot-${Date.now()}.png`);
     if (!/\.png$/i.test(file)) file = file.replace(/\.(jpe?g|webp|gif|bmp)$/i, '') + '.png';
     fs.writeFileSync(file, Buffer.from(data, 'base64'));
     return { path: file, format: 'png', tab: id };

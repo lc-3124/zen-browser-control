@@ -1,10 +1,14 @@
 # zen-browser-control
 
-Control a **live Zen Browser** (Firefox engine) over **WebDriver BiDi** — no CDP, no
+Control a **live Firefox-family browser** over **WebDriver BiDi** — no CDP, no
 Playwright, no synthetic OS-level mouse/keyboard. Your real tabs, cookies and logins
 are used as-is.
 
-This repo contains two things that work together:
+Built for Zen, but not tied to it: **Firefox 129+, Zen, Floorp, LibreWolf, Waterfox
+and Mullvad Browser** all work, because they all speak WebDriver BiDi. Chromium-based
+browsers and Safari do not (they only speak CDP), so they are out of scope on purpose.
+
+This repo contains three things that work together:
 
 | Piece | What it is |
 |---|---|
@@ -14,8 +18,29 @@ This repo contains two things that work together:
 
 ## Requirements
 
-- Zen (or Firefox) started with `--remote-debugging-port 9222`
+- Any Firefox-family browser started with `--remote-debugging-port 9222`
 - Node.js ≥ 20 (uses global `WebSocket` / `fetch`)
+
+## Browser support
+
+| Browser | Launch | Notes |
+|---|---|---|
+| Firefox ≥ 129 | `firefox --remote-debugging-port 9222` | BiDi is on by default since 129; older versions need `remote.active-protocols` in `about:config` |
+| Zen | `zen-browser --remote-debugging-port 9222` | the binary may also be called `zen` |
+| Floorp | `floorp --remote-debugging-port 9222` | |
+| LibreWolf | `librewolf --remote-debugging-port 9222` | |
+| Waterfox | `waterfox --remote-debugging-port 9222` | |
+| Mullvad Browser | `mullvad-browser --remote-debugging-port 9222` | fingerprint hardening may limit some scripts |
+| Chrome / Edge / Safari | not supported | they only speak CDP |
+| Tor Browser | not recommended | anti-fingerprinting hardening usually disables remote debugging |
+
+- Flatpak/Snap builds: swap the binary for `flatpak run <app-id>` / `snap run <name>`,
+  and make sure port 9222 is reachable from the host.
+- `zbr status` / `zbr doctor` now report a `browser` field (name + version) so you can
+  confirm which browser the bridge is attached to.
+- Different browser or port: `zbr quit`, then start with
+  `BROWSER_REMOTE_PORT=9223 zbr doctor`. The old `ZEN_REMOTE_PORT` / `FIREFOX_REMOTE_PORT`
+  names still work.
 
 ## Install
 
@@ -40,8 +65,9 @@ zbr shot /tmp/example.png --tab-id=<id>
 
 ## What changed in this version
 
-The first version worked but could dead-lock and mis-target tabs. This release:
-
+- **Any Firefox family** — the bridge no longer assumes Zen: header/usage/error text,
+  `BROWSER_REMOTE_PORT` (with `ZEN_REMOTE_PORT` / `FIREFOX_REMOTE_PORT` as aliases), and
+  `status`/`doctor` now report the connected browser name and version.
 - **Never hangs on page load** — `open`/`new` wait for `interactive`
   (DOMContentLoaded), not `complete`; `complete` is opt-in via `--wait-complete`.
 - **Per-action hard timeout** — every request has a budget (default 45 s, override
@@ -64,7 +90,7 @@ The first version worked but could dead-lock and mis-target tabs. This release:
 ## Architecture
 
 ```
-zbr CLI ──HTTP POST──▶ zserver ──WebSocket BiDi──▶ Zen
+zbr CLI ──HTTP POST──▶ zserver ──WebSocket BiDi──▶ Zen / Firefox / Floorp / …
    │                      │
    └── auto-starts ───────┘  (single session, serialized queue)
 ```

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * zbr — control the already-running Zen Browser (Firefox) via WebDriver BiDi.
+ * zbr — control the already-running Firefox-family browser via WebDriver BiDi.
+ * Firefox / Zen / Floorp / LibreWolf / Waterfox / Mullvad all speak BiDi.
  * Same browser, same tabs, same logins.
  */
 import { spawn } from 'node:child_process';
@@ -66,7 +67,8 @@ const tabId = () => (flags['tab-id'] !== undefined ? String(flags['tab-id']) : f
 const urlSel = () => (flags.url !== undefined ? String(flags.url) : undefined);
 const bool = (v) => v === true || v === 'true' || v === '1';
 
-const USAGE = `zbr — control the live Zen Browser (Firefox / WebDriver BiDi)
+const USAGE = `zbr — control the live Firefox-family browser (WebDriver BiDi)
+         Firefox 129+ / Zen / Floorp / LibreWolf / Waterfox / Mullvad
 
   zbr status | doctor | tabs | tab <n> | close <n>
   zbr new <url> [--wait-complete]     open in a NEW tab (prints tabId)
